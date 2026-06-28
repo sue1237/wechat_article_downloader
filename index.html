@@ -1,0 +1,1498 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>公众号内容检索与批量下载工具</title>
+<style>
+/* ============================================================
+   CSS Variables & Theme System
+   ============================================================ */
+:root {
+    --wechat-green: #07C160;
+    --green-hover: #06AD56;
+    --green-active: #05904A;
+    --bg-primary: #F5F5F5;
+    --bg-secondary: #FFFFFF;
+    --bg-card: #FFFFFF;
+    --text-primary: #1A1A1A;
+    --text-secondary: #666666;
+    --text-muted: #999999;
+    --border-color: #E8E8E8;
+    --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.08);
+    --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.1);
+    --shadow-lg: 0 8px 24px rgba(0, 0, 0, 0.12);
+    --radius-sm: 8px;
+    --radius-md: 12px;
+    --radius-lg: 16px;
+    --transition: 0.2s ease;
+}
+
+/* Dark mode overrides */
+@media (prefers-color-scheme: dark) {
+    :root {
+        --bg-primary: #1A1A1A;
+        --bg-secondary: #252525;
+        --bg-card: #2D2D2D;
+        --text-primary: #E8E8E8;
+        --text-secondary: #AAAAAA;
+        --text-muted: #777777;
+        --border-color: #3A3A3A;
+        --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.3);
+        --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.4);
+        --shadow-lg: 0 8px 24px rgba(0, 0, 0, 0.5);
+    }
+}
+
+/* ============================================================
+   Reset & Base Styles
+   ============================================================ */
+*, *::before, *::after {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+}
+
+html {
+    overflow-x: hidden;
+    max-width: 100%;
+}
+
+body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+                 "Hiragino Sans GB", "Microsoft YaHei", "Helvetica Neue",
+                 Helvetica, Arial, sans-serif;
+    background-color: var(--bg-primary);
+    color: var(--text-primary);
+    line-height: 1.6;
+    min-height: 100vh;
+    overflow-x: hidden;
+    transition: background-color var(--transition), color var(--transition);
+}
+
+/* ============================================================
+   Toast Notification System
+   ============================================================ */
+.toast-container {
+    position: fixed;
+    top: 16px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 10000;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    width: auto;
+    max-width: 90vw;
+    pointer-events: none;
+}
+
+.toast {
+    padding: 12px 24px;
+    border-radius: var(--radius-sm);
+    color: #FFFFFF;
+    font-size: 14px;
+    font-weight: 500;
+    text-align: center;
+    box-shadow: var(--shadow-md);
+    animation: toastIn 0.3s ease, toastOut 0.3s ease 2.7s forwards;
+    pointer-events: auto;
+    white-space: nowrap;
+}
+
+.toast-success { background-color: var(--wechat-green); }
+.toast-error { background-color: #E74C3C; }
+.toast-warning { background-color: #F39C12; }
+.toast-info { background-color: #3498DB; }
+
+@keyframes toastIn {
+    from { opacity: 0; transform: translateY(-20px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes toastOut {
+    from { opacity: 1; transform: translateY(0); }
+    to { opacity: 0; transform: translateY(-20px); }
+}
+
+/* ============================================================
+   Header
+   ============================================================ */
+.app-header {
+    background-color: var(--bg-secondary);
+    border-bottom: 1px solid var(--border-color);
+    padding: 16px 24px;
+    text-align: center;
+    box-shadow: var(--shadow-sm);
+    transition: background-color var(--transition);
+}
+
+.app-header h1 {
+    font-size: clamp(18px, 3vw, 24px);
+    font-weight: 700;
+    color: var(--text-primary);
+}
+
+.app-header h1 .icon {
+    color: var(--wechat-green);
+    margin-right: 6px;
+}
+
+/* ============================================================
+   Main Layout — Responsive Grid
+   ============================================================ */
+.main-grid {
+    display: grid;
+    grid-template-columns: 1fr 1.4fr;
+    gap: 20px;
+    padding: 20px 24px;
+    width: 100%;
+    max-width: 1400px;
+    margin: 0 auto;
+}
+
+/* Allow grid children to shrink below content size (prevents overflow) */
+.main-grid > * {
+    min-width: 0;
+}
+
+/* Mobile: single-column */
+@media (max-width: 820px) {
+    .main-grid {
+        grid-template-columns: 1fr;
+        padding: 12px;
+        gap: 12px;
+    }
+}
+
+/* ============================================================
+   Card Component
+   ============================================================ */
+.card {
+    background-color: var(--bg-card);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-sm);
+    padding: 20px;
+    min-width: 0;
+    max-width: 100%;
+    overflow-x: hidden;
+    transition: background-color var(--transition), box-shadow var(--transition);
+}
+
+.card-title {
+    font-size: 16px;
+    font-weight: 600;
+    margin-bottom: 16px;
+    color: var(--text-primary);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.card-title .badge {
+    background-color: var(--wechat-green);
+    color: #FFF;
+    font-size: 11px;
+    padding: 2px 8px;
+    border-radius: 10px;
+    font-weight: 500;
+}
+
+/* ============================================================
+   Form Elements
+   ============================================================ */
+.form-group {
+    margin-bottom: 14px;
+}
+
+.form-group label {
+    display: block;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-secondary);
+    margin-bottom: 6px;
+}
+
+.form-row {
+    display: flex;
+    gap: 10px;
+}
+
+.form-row > * {
+    flex: 1;
+}
+
+input, select, button {
+    font-family: inherit;
+    font-size: 14px;
+    transition: all var(--transition);
+}
+
+input[type="text"],
+input[type="number"],
+select {
+    width: 100%;
+    max-width: 100%;
+    padding: 10px 14px;
+    border: 1.5px solid var(--border-color);
+    border-radius: var(--radius-sm);
+    background-color: var(--bg-primary);
+    color: var(--text-primary);
+    outline: none;
+    min-height: 44px; /* Mobile-friendly */
+}
+
+input:focus, select:focus {
+    border-color: var(--wechat-green);
+    box-shadow: 0 0 0 3px rgba(7, 193, 96, 0.15);
+}
+
+input:disabled, select:disabled, button:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+}
+
+/* ============================================================
+   Buttons
+   ============================================================ */
+.btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 10px 20px;
+    border: none;
+    border-radius: var(--radius-sm);
+    font-weight: 600;
+    cursor: pointer;
+    min-height: 44px;
+    white-space: nowrap;
+}
+
+.btn-primary {
+    background-color: var(--wechat-green);
+    color: #FFFFFF;
+}
+
+.btn-primary:hover:not(:disabled) {
+    background-color: var(--green-hover);
+}
+
+.btn-primary:active:not(:disabled) {
+    background-color: var(--green-active);
+}
+
+.btn-secondary {
+    background-color: var(--bg-primary);
+    color: var(--text-primary);
+    border: 1.5px solid var(--border-color);
+}
+
+.btn-secondary:hover:not(:disabled) {
+    background-color: var(--border-color);
+}
+
+.btn-sm {
+    padding: 6px 14px;
+    font-size: 13px;
+    min-height: 34px;
+}
+
+.btn-block {
+    width: 100%;
+}
+
+.btn-group {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+/* ============================================================
+   Account / Article Lists
+   ============================================================ */
+.list-container {
+    max-height: 400px;
+    overflow-y: auto;
+    overflow-x: hidden;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-top: 12px;
+}
+
+.list-item {
+    padding: 14px;
+    border: 1.5px solid var(--border-color);
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+    transition: all var(--transition);
+}
+
+.list-item:hover {
+    border-color: var(--wechat-green);
+    box-shadow: var(--shadow-sm);
+}
+
+.list-item.active {
+    border-color: var(--wechat-green);
+    background-color: rgba(7, 193, 96, 0.06);
+}
+
+.list-item .item-name {
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--text-primary);
+    margin-bottom: 4px;
+    overflow-wrap: break-word;
+    word-break: break-word;
+}
+
+.list-item .item-desc {
+    font-size: 13px;
+    color: var(--text-secondary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* Pin / favorite button inside account card */
+.pin-btn {
+    flex-shrink: 0;
+    font-size: 18px;
+    line-height: 1;
+    padding: 4px 8px;
+    min-height: unset;
+    background: none;
+    border: none;
+    color: #F39C12;
+    cursor: pointer;
+    transition: transform var(--transition);
+}
+.pin-btn:hover {
+    transform: scale(1.2);
+}
+
+/* Article list item */
+.article-item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 14px;
+    border: 1.5px solid var(--border-color);
+    border-radius: var(--radius-sm);
+    transition: all var(--transition);
+    min-width: 0;
+}
+
+.article-item:hover {
+    border-color: var(--wechat-green);
+}
+
+.article-item input[type="checkbox"] {
+    flex-shrink: 0;
+    width: 18px;
+    height: 18px;
+    accent-color: var(--wechat-green);
+    cursor: pointer;
+}
+
+.article-item .article-info {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+}
+
+.article-item .article-title {
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--text-primary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.article-item .article-time {
+    font-size: 12px;
+    color: var(--text-muted);
+    margin-top: 2px;
+}
+
+/* ============================================================
+   Empty State
+   ============================================================ */
+.empty-state {
+    text-align: center;
+    padding: 40px 20px;
+    color: var(--text-muted);
+}
+
+.empty-state .empty-icon {
+    font-size: 48px;
+    margin-bottom: 12px;
+    display: block;
+}
+
+.empty-state .empty-text {
+    font-size: 15px;
+}
+
+/* ============================================================
+   Loading Spinner
+   ============================================================ */
+.spinner {
+    display: inline-block;
+    width: 16px;
+    height: 16px;
+    border: 2px solid rgba(255, 255, 255, 0.3);
+    border-top-color: #FFF;
+    border-radius: 50%;
+    animation: spin 0.6s linear infinite;
+    vertical-align: middle;
+}
+
+@keyframes spin {
+    to { transform: rotate(360deg); }
+}
+
+/* ============================================================
+   Scrollbar Styling
+   ============================================================ */
+.list-container::-webkit-scrollbar {
+    width: 6px;
+}
+
+.list-container::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+.list-container::-webkit-scrollbar-thumb {
+    background-color: var(--border-color);
+    border-radius: 3px;
+}
+
+/* ============================================================
+   Utility
+   ============================================================ */
+.mt-12 { margin-top: 12px; }
+.mt-16 { margin-top: 16px; }
+.mb-8 { margin-bottom: 8px; }
+.text-secondary { color: var(--text-secondary); }
+.text-sm { font-size: 13px; }
+.flex-between {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+/* Download progress count */
+.download-status {
+    margin-top: 8px;
+    font-size: 13px;
+    color: var(--text-secondary);
+    text-align: center;
+}
+</style>
+</head>
+<body>
+
+<!-- ============================================================
+     Toast Container
+     ============================================================ -->
+<div class="toast-container" id="toastContainer"></div>
+
+<!-- ============================================================
+     Header
+     ============================================================ -->
+<header class="app-header">
+    <h1><span class="icon">💬</span>公众号内容检索与批量下载工具</h1>
+</header>
+
+<!-- ============================================================
+     Main Content Grid
+     ============================================================ -->
+<main class="main-grid">
+
+    <!-- ========== Left Column: Search Accounts ========== -->
+    <section>
+        <div class="card">
+            <div class="card-title">
+                🔍 搜索公众号
+            </div>
+
+            <div class="form-group">
+                <label for="keywordInput">关键词</label>
+                <input type="text" id="keywordInput" value="科技" placeholder="输入公众号关键词">
+            </div>
+
+            <div class="form-row">
+                <div class="form-group">
+                    <label for="beginAccountInput">起始索引</label>
+                    <input type="number" id="beginAccountInput" value="0" min="0" placeholder="0">
+                </div>
+                <div class="form-group">
+                    <label for="sizeAccountInput">条数 (≤ 20)</label>
+                    <input type="number" id="sizeAccountInput" value="5" min="1" max="20" placeholder="5">
+                </div>
+            </div>
+
+            <button class="btn btn-primary btn-block" id="searchBtn" onclick="searchAccounts()">
+                搜索
+            </button>
+
+            <!-- Divider + Add Favorite Section -->
+            <div style="border-top:1px solid var(--border-color); margin:16px 0 12px; padding-top:12px;">
+                <div class="card-title" style="margin-bottom:10px;">➕ 添加常用公众号</div>
+                <div class="form-row">
+                    <div class="form-group" style="flex:2;">
+                        <label for="favNameInput">名称</label>
+                        <input type="text" id="favNameInput" placeholder="如：稀土在线">
+                    </div>
+                    <div class="form-group" style="flex:1;">
+                        <label for="favFakeidInput">fakeid</label>
+                        <input type="text" id="favFakeidInput" placeholder="公众号ID">
+                    </div>
+                </div>
+                <button class="btn btn-primary btn-block btn-sm" onclick="addFavorite()" style="min-height:36px;">
+                    添加到常用
+                </button>
+            </div>
+
+            <!-- Account List -->
+            <div class="list-container" id="accountList"></div>
+        </div>
+
+        <!-- Favorites Card -->
+        <div class="card mt-16" id="favoritesCard" style="display:none;">
+            <div class="card-title">
+                ⭐ 常用公众号
+            </div>
+            <div class="list-container" id="favoritesList" style="max-height:300px;"></div>
+        </div>
+    </section>
+
+    <!-- ========== Right Column: Articles & Download ========== -->
+    <section>
+        <!-- Article Loading Card -->
+        <div class="card">
+            <div class="card-title">
+                📄 文章列表
+                <span class="badge" id="selectedAccountBadge" style="display:none;"></span>
+            </div>
+
+            <div class="form-row">
+                <div class="form-group">
+                    <label for="beginArticleInput">起始索引</label>
+                    <input type="number" id="beginArticleInput" value="0" min="0" placeholder="0">
+                </div>
+                <div class="form-group">
+                    <label for="sizeArticleInput">条数 (≤ 20)</label>
+                    <input type="number" id="sizeArticleInput" value="5" min="1" max="20" placeholder="5">
+                </div>
+            </div>
+
+            <button class="btn btn-primary btn-block" id="loadArticlesBtn" onclick="loadArticles()">
+                加载文章
+            </button>
+
+            <!-- Article List -->
+            <div class="list-container mt-12" id="articleList"></div>
+        </div>
+
+        <!-- Download Control Card -->
+        <div class="card mt-16">
+            <div class="card-title">
+                📥 批量下载
+            </div>
+
+            <div class="form-group">
+                <label for="formatSelect">下载格式</label>
+                <select id="formatSelect">
+                    <option value="html">HTML</option>
+                    <option value="markdown">Markdown</option>
+                    <option value="text">Text</option>
+                    <option value="json">JSON</option>
+                </select>
+            </div>
+
+            <div class="btn-group">
+                <button class="btn btn-sm btn-secondary" id="selectAllBtn" onclick="selectAll()">
+                    全选
+                </button>
+                <button class="btn btn-sm btn-secondary" id="deselectAllBtn" onclick="deselectAll()">
+                    取消全选
+                </button>
+            </div>
+
+            <button class="btn btn-primary btn-block mt-12" id="downloadBtn" onclick="downloadSelected()">
+                下载选中
+            </button>
+
+            <div class="download-status" id="downloadStatus"></div>
+        </div>
+    </section>
+</main>
+
+<!-- ============================================================
+     Application Script
+     ============================================================ -->
+<script>
+/* ============================================================
+   Configuration
+   ============================================================ */
+// 使用相对路径：通过代理服务器访问时，API 请求发往同源 /api/*
+const API_ACCOUNT = `/api/public/v1/account`;
+const API_ARTICLE = `/api/public/v1/article`;
+const API_DOWNLOAD = `/api/public/v1/download`;
+const MAX_SIZE = 20;
+
+/* ============================================================
+   Application State
+   ============================================================ */
+/** @type {Array<{name: string, fakeid: string, desc?: string}>} */
+let accounts = [];
+
+/** @type {string|null} */
+let currentFakeid = null;
+
+/** @type {Array<{title: string, url: string, time?: string}>} */
+let articles = [];
+
+/** @type {Set<string>} Stores URLs of selected articles for dedup & fast lookup */
+let selectedArticleUrls = new Set();
+
+/** @type {Map<string, string>} Maps article URL → title for filename generation */
+let articleTitleMap = new Map();
+
+/** @type {Map<string, string>} Maps article URL → publish time for filename generation */
+let articleTimeMap = new Map();
+
+/** @type {Array<{name: string, fakeid: string}>} Favorite (pinned) accounts */
+let favorites = [];
+
+const FAVORITES_KEY = 'wzz_favorites';
+
+/** Track which account is currently selected (for UI highlight) */
+let currentAccountName = '';
+
+/* ============================================================
+   Toast System
+   ============================================================ */
+
+/**
+ * Show a floating toast message that auto-dismisses after 3 seconds.
+ * @param {string} message - The message text.
+ * @param {'success'|'error'|'warning'|'info'} type - Toast type.
+ */
+function showToast(message, type = 'info') {
+    const container = document.getElementById('toastContainer');
+    const toast = document.createElement('div');
+    toast.className = `toast toast-${type}`;
+    toast.textContent = message;
+    container.appendChild(toast);
+
+    // Auto-remove after animation completes (3s total)
+    setTimeout(() => {
+        if (toast.parentNode) {
+            toast.parentNode.removeChild(toast);
+        }
+    }, 3000);
+}
+
+/* ============================================================
+   Button Loading Helpers
+   ============================================================ */
+
+/**
+ * Set a button into loading state, storing original text as data attribute.
+ * @param {HTMLButtonElement} btn
+ */
+function setBtnLoading(btn) {
+    btn.disabled = true;
+    btn.dataset.originalText = btn.textContent;
+    btn.innerHTML = '<span class="spinner"></span> 加载中...';
+}
+
+/**
+ * Restore a button from loading state.
+ * @param {HTMLButtonElement} btn
+ */
+function resetBtn(btn) {
+    btn.disabled = false;
+    btn.textContent = btn.dataset.originalText || btn.textContent;
+}
+
+/* ============================================================
+   API Helpers
+   ============================================================ */
+
+/**
+ * Generic GET request with error handling.
+ * @param {string} url - Full API URL with query params.
+ * @returns {Promise<any>} Parsed JSON response.
+ */
+async function apiGet(url) {
+    const response = await fetch(url);
+    if (!response.ok) {
+        const errorText = await response.text().catch(() => '未知错误');
+        throw new Error(`HTTP ${response.status}: ${errorText}`);
+    }
+    return response.json();
+}
+
+/**
+ * Fetch from download endpoint which returns raw text (not JSON).
+ * @param {string} url
+ * @returns {Promise<string>}
+ */
+async function apiGetText(url) {
+    const response = await fetch(url);
+    if (!response.ok) {
+        const errorText = await response.text().catch(() => '未知错误');
+        throw new Error(`HTTP ${response.status}: ${errorText}`);
+    }
+    return response.text();
+}
+
+/**
+ * Clamp size to MAX_SIZE (20) and show toast if truncated.
+ * @param {number} size - User input size.
+ * @returns {number} Clamped size.
+ */
+function clampSize(size) {
+    if (size > MAX_SIZE) {
+        showToast(`条数不能超过 ${MAX_SIZE}，已自动截断为 ${MAX_SIZE}`, 'warning');
+        return MAX_SIZE;
+    }
+    return size;
+}
+
+/* ============================================================
+   Step 1: Search Accounts
+   ============================================================ */
+
+/**
+ * Search for WeChat public accounts by keyword.
+ * Reads from input fields, calls API, renders the account list.
+ */
+async function searchAccounts() {
+    const keyword = document.getElementById('keywordInput').value.trim();
+    if (!keyword) {
+        showToast('请输入搜索关键词', 'warning');
+        return;
+    }
+
+    let begin = parseInt(document.getElementById('beginAccountInput').value, 10) || 0;
+    let size = parseInt(document.getElementById('sizeAccountInput').value, 10) || 5;
+    size = clampSize(size);
+
+    const btn = document.getElementById('searchBtn');
+    setBtnLoading(btn);
+
+    try {
+        const params = new URLSearchParams({
+            keyword: keyword,
+            begin: String(begin),
+            size: String(size),
+        });
+        const data = await apiGet(`${API_ACCOUNT}?${params.toString()}`);
+
+        // Normalize response: expect an array; wrap single object or object with list field
+        if (Array.isArray(data)) {
+            accounts = data;
+        } else if (data && data.list && Array.isArray(data.list)) {
+            accounts = data.list;
+        } else if (data && typeof data === 'object') {
+            // Some APIs return { data: [...] } or similar
+            const possibleArray = data.data || data.accounts || data.items || data.result;
+            accounts = Array.isArray(possibleArray) ? possibleArray : [];
+        } else {
+            accounts = [];
+        }
+
+        renderAccountList();
+    } catch (err) {
+        showToast(`搜索失败：${err.message}`, 'error');
+        accounts = [];
+        renderAccountList();
+    } finally {
+        resetBtn(btn);
+    }
+}
+
+/**
+ * Render the account list in the left column.
+ */
+function renderAccountList() {
+    const container = document.getElementById('accountList');
+
+    if (accounts.length === 0) {
+        container.innerHTML = `
+            <div class="empty-state">
+                <span class="empty-icon">🔍</span>
+                <span class="empty-text">未找到相关公众号</span>
+            </div>`;
+        return;
+    }
+
+    container.innerHTML = accounts.map(acc => {
+        const name = acc.name || acc.nickname || '未知公众号';
+        const desc = acc.desc || acc.signature || acc.description || '';
+        const fakeid = acc.fakeid || acc.id || '';
+        const isActive = currentFakeid === fakeid;
+        const isFav = favorites.some(f => f.fakeid === fakeid);
+        return `
+            <div class="list-item${isActive ? ' active' : ''}"
+                 data-fakeid="${fakeid.replace(/"/g, '&quot;')}"
+                 data-name="${name.replace(/"/g, '&quot;')}">
+                <div class="flex-between">
+                    <div class="item-name" style="margin-bottom:0;">${escapeHtml(name)}</div>
+                    <button class="btn btn-sm pin-btn"
+                            data-fakeid="${fakeid.replace(/"/g, '&quot;')}"
+                            data-name="${name.replace(/"/g, '&quot;')}"
+                            title="${isFav ? '取消收藏' : '收藏'}">${isFav ? '★' : '☆'}</button>
+                </div>
+                ${desc ? `<div class="item-desc">${escapeHtml(desc)}</div>` : ''}
+            </div>`;
+    }).join('');
+}
+
+/* ============================================================
+   Step 2: Load Articles
+   ============================================================ */
+
+/**
+ * Account list click handler (event delegation).
+ * Reads data-fakeid and data-name from the clicked card.
+ * @param {Event} e
+ */
+function onAccountClick(e) {
+    const card = e.target.closest('.list-item');
+    if (!card) return;
+
+    const fakeid = card.dataset.fakeid;
+    const name = card.dataset.name;
+    if (!fakeid) return;
+
+    currentFakeid = fakeid;
+    currentAccountName = name;
+
+    // Highlight active account
+    document.querySelectorAll('#accountList .list-item').forEach(item => item.classList.remove('active'));
+    card.classList.add('active');
+
+    // Show badge
+    const badge = document.getElementById('selectedAccountBadge');
+    badge.textContent = name;
+    badge.style.display = 'inline';
+
+    // Reset article state
+    articles = [];
+    selectedArticleUrls.clear();
+    articleTitleMap.clear();
+    articleTimeMap.clear();
+    renderArticleList();
+
+    // Auto-load articles with defaults
+    document.getElementById('beginArticleInput').value = '0';
+    document.getElementById('sizeArticleInput').value = '5';
+    loadArticles();
+}
+
+/**
+ * Load articles for the currently selected account.
+ */
+async function loadArticles() {
+    if (!currentFakeid) {
+        showToast('请先在左侧选择公众号', 'warning');
+        return;
+    }
+
+    let begin = parseInt(document.getElementById('beginArticleInput').value, 10) || 0;
+    let size = parseInt(document.getElementById('sizeArticleInput').value, 10) || 5;
+    size = clampSize(size);
+
+    const btn = document.getElementById('loadArticlesBtn');
+    setBtnLoading(btn);
+
+    try {
+        const params = new URLSearchParams({
+            fakeid: currentFakeid,
+            begin: String(begin),
+            size: String(size),
+        });
+        const data = await apiGet(`${API_ARTICLE}?${params.toString()}`);
+
+        // Normalize response
+        if (Array.isArray(data)) {
+            articles = data;
+        } else if (data && data.list && Array.isArray(data.list)) {
+            articles = data.list;
+        } else if (data && typeof data === 'object') {
+            const possibleArray = data.data || data.articles || data.items || data.result;
+            articles = Array.isArray(possibleArray) ? possibleArray : [];
+        } else {
+            articles = [];
+        }
+
+        // Build url→title and url→time maps for filename generation
+        articleTitleMap.clear();
+        articleTimeMap.clear();
+        articles.forEach(article => {
+            const url = getArticleUrl(article);
+            const title = article.title || '';
+            const time = article.time || article.publish_time || article.create_time || '';
+            if (url && title) {
+                articleTitleMap.set(url, title);
+            }
+            if (url && time) {
+                articleTimeMap.set(url, time);
+            }
+        });
+
+        // Default selection: auto-select first 20 articles (i.e., all loaded articles
+        // since size is capped at 20)
+        selectedArticleUrls.clear();
+        articles.slice(0, MAX_SIZE).forEach(article => {
+            const url = getArticleUrl(article);
+            if (url) {
+                selectedArticleUrls.add(url);
+            }
+        });
+
+        renderArticleList();
+    } catch (err) {
+        showToast(`加载文章失败：${err.message}`, 'error');
+        articles = [];
+        selectedArticleUrls.clear();
+        articleTitleMap.clear();
+        articleTimeMap.clear();
+        renderArticleList();
+    } finally {
+        resetBtn(btn);
+    }
+}
+
+/**
+ * Extract the article URL from an article object.
+ * Tries multiple common field names used by different API response formats.
+ * @param {Object} article
+ * @returns {string}
+ */
+function getArticleUrl(article) {
+    // Try common URL field names in priority order
+    const candidates = [article.url, article.link, article.content_url,
+                        article.content_source_url, article.source_url];
+    for (const c of candidates) {
+        if (c && typeof c === 'string' && c.trim()) return c.trim();
+    }
+    // If url is an object with a url inside (nested), try to extract
+    if (article.url && typeof article.url === 'object') {
+        const nested = article.url.url || article.url.link || article.url.content_url;
+        if (nested && typeof nested === 'string' && nested.trim()) return nested.trim();
+    }
+    return '';
+}
+
+/**
+ * Render the article list with checkboxes.
+ */
+function renderArticleList() {
+    const container = document.getElementById('articleList');
+
+    if (articles.length === 0) {
+        container.innerHTML = `
+            <div class="empty-state">
+                <span class="empty-icon">📭</span>
+                <span class="empty-text">暂无文章，请先选择公众号并加载</span>
+            </div>`;
+        return;
+    }
+
+    // Debug: log raw article data to console for troubleshooting
+    console.log('[DEBUG] articles sample:', articles.slice(0, 2));
+
+    container.innerHTML = articles.map((article, index) => {
+        const title = article.title || '无标题';
+        const url = getArticleUrl(article);
+        const time = article.time || article.publish_time || article.create_time || '';
+        const hasUrl = url.length > 0;
+        const isChecked = hasUrl && selectedArticleUrls.has(url);
+        const disabled = !hasUrl;
+
+        // Coerce url to string and escape only " for HTML attribute safety
+        const safeUrl = String(url).replace(/"/g, '&quot;');
+
+        return `
+            <div class="article-item">
+                <input type="checkbox"
+                       id="chk_${index}"
+                       data-url="${safeUrl}"
+                       ${isChecked ? 'checked' : ''}
+                       ${disabled ? 'disabled' : ''}>
+                <div class="article-info">
+                    <div class="article-title">${escapeHtml(title)}</div>
+                    ${time ? `<div class="article-time">${escapeHtml(time)}</div>` : ''}
+                </div>
+            </div>`;
+    }).join('');
+
+    console.log('[DEBUG] selectedArticleUrls:', Array.from(selectedArticleUrls));
+}
+
+/**
+ * Article checkbox change handler (event delegation).
+ * Reads data-url from the checkbox element.
+ * @param {Event} e
+ */
+function onArticleCheck(e) {
+    const checkbox = e.target.closest('input[type="checkbox"][data-url]');
+    if (!checkbox) return;
+
+    const url = checkbox.dataset.url;
+    if (!url) return;
+
+    if (checkbox.checked) {
+        selectedArticleUrls.add(url);
+        console.log('[DEBUG] ✓ checked:', url);
+    } else {
+        selectedArticleUrls.delete(url);
+        console.log('[DEBUG] ✗ unchecked:', url);
+    }
+    console.log('[DEBUG] selectedArticleUrls size:', selectedArticleUrls.size);
+}
+
+/* ============================================================
+   Select All / Deselect All
+   ============================================================ */
+
+/**
+ * Select all articles that have valid URLs.
+ */
+function selectAll() {
+    articles.forEach((article, index) => {
+        const url = getArticleUrl(article);
+        if (url) {
+            selectedArticleUrls.add(url);
+            const chk = document.getElementById(`chk_${index}`);
+            if (chk) chk.checked = true;
+        }
+    });
+}
+
+/**
+ * Deselect all articles.
+ */
+function deselectAll() {
+    selectedArticleUrls.clear();
+    articles.forEach((_, index) => {
+        const chk = document.getElementById(`chk_${index}`);
+        if (chk) chk.checked = false;
+    });
+}
+
+/* ============================================================
+   Step 3: Batch Download
+   ============================================================ */
+
+/**
+ * Try to parse a publish-time value into a YYYYMMDD string.
+ * Handles: Unix timestamps (seconds or ms), ISO strings, "YYYY-MM-DD",
+ * "YYYY/MM/DD", "YYYY年MM月DD日" and other common formats.
+ * @param {*} timeVal - Raw time value from API response (number, string, etc.)
+ * @returns {string} Date string in YYYYMMDD format, or empty string if unparseable.
+ */
+function formatPublishDate(timeVal) {
+    if (timeVal === null || timeVal === undefined) return '';
+    let date = null;
+
+    if (typeof timeVal === 'number') {
+        // Unix timestamp: if > 1e12 treat as ms, else as seconds
+        date = new Date(timeVal > 1e12 ? timeVal : timeVal * 1000);
+    } else {
+        const str = String(timeVal).trim();
+        if (!str) return '';
+
+        // Try pure digits → treat as timestamp
+        if (/^\d+$/.test(str)) {
+            const num = parseInt(str, 10);
+            date = new Date(num > 1e12 ? num : num * 1000);
+        } else {
+            // Try native parsing (ISO, "YYYY-MM-DD HH:mm:ss", etc.)
+            date = new Date(str);
+            // If native parse fails, try "YYYY年MM月DD日" pattern
+            if (isNaN(date.getTime())) {
+                const m = str.match(/(\d{4})\s*年\s*(\d{1,2})\s*月\s*(\d{1,2})\s*日/);
+                if (m) {
+                    date = new Date(parseInt(m[1]), parseInt(m[2]) - 1, parseInt(m[3]));
+                }
+            }
+        }
+    }
+
+    if (date && !isNaN(date.getTime())) {
+        const y = date.getFullYear();
+        const m = String(date.getMonth() + 1).padStart(2, '0');
+        const d = String(date.getDate()).padStart(2, '0');
+        return `${y}${m}${d}`;
+    }
+    return '';
+}
+
+/**
+ * Generate a safe filename: YYYYMMDD-标题.ext
+ * @param {string} title - The article title.
+ * @param {string} format - Download format (determines extension).
+ * @param {string} dateStr - Publish date in YYYYMMDD format (empty if unavailable).
+ * @returns {string} Safe filename with proper extension.
+ */
+function getFilename(title, format, dateStr) {
+    const extMap = {
+        'html': '.html',
+        'markdown': '.md',
+        'text': '.txt',
+        'json': '.json',
+    };
+    const ext = extMap[format] || '.html';
+
+    // Build the name part: date prefix (if available) + title
+    const prefix = dateStr || '';
+
+    if (title) {
+        // Remove characters unsafe for filenames across Windows/macOS/Linux
+        let safe = title
+            .replace(/[\\/:*?"<>|]/g, '')   // strip forbidden chars
+            .replace(/\s+/g, ' ')           // collapse whitespace
+            .trim();
+        // Truncate to keep total filename reasonable (date + '-' + title + ext)
+        const maxTitleLen = prefix ? 100 : 120;
+        if (safe.length > maxTitleLen) {
+            safe = safe.slice(0, maxTitleLen);
+        }
+        if (safe.length > 0) {
+            return prefix ? `${prefix}-${safe}${ext}` : `${safe}${ext}`;
+        }
+    }
+
+    // Fallback
+    return prefix ? `${prefix}-article_${Date.now()}${ext}` : `article_${Date.now()}${ext}`;
+}
+
+/**
+ * Download a single article and trigger browser download.
+ * @param {string} url - The article URL.
+ * @param {string} format - Download format.
+ * @param {string} title - The article title for filename generation.
+ * @param {string} dateStr - The publish date in YYYYMMDD format.
+ * @returns {Promise<{success: boolean, filename: string, error?: string}>}
+ */
+async function downloadOne(url, format, title, dateStr) {
+    const filename = getFilename(title, format, dateStr);
+
+    try {
+        const params = new URLSearchParams({
+            url: url,
+            format: format,
+        });
+        const content = await apiGetText(`${API_DOWNLOAD}?${params.toString()}`);
+
+        // Determine MIME type
+        const mimeMap = {
+            'html': 'text/html',
+            'markdown': 'text/markdown',
+            'text': 'text/plain',
+            'json': 'application/json',
+        };
+        const mimeType = mimeMap[format] || 'text/plain';
+
+        // Create Blob and trigger download
+        const blob = new Blob([content], { type: `${mimeType};charset=utf-8` });
+        const blobUrl = URL.createObjectURL(blob);
+
+        const anchor = document.createElement('a');
+        anchor.href = blobUrl;
+        anchor.download = filename;
+        document.body.appendChild(anchor);
+        anchor.click();
+        document.body.removeChild(anchor);
+
+        // Revoke after a short delay to ensure download starts
+        setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
+
+        return { success: true, filename: filename };
+    } catch (err) {
+        return { success: false, filename: filename, error: err.message };
+    }
+}
+
+/**
+ * Batch download all selected articles concurrently.
+ * Failed downloads do not block the rest.
+ */
+async function downloadSelected() {
+    const format = document.getElementById('formatSelect').value;
+
+    if (selectedArticleUrls.size === 0) {
+        showToast('请至少勾选一篇文章', 'warning');
+        return;
+    }
+
+    const btn = document.getElementById('downloadBtn');
+    setBtnLoading(btn);
+
+    const statusEl = document.getElementById('downloadStatus');
+    const urls = Array.from(selectedArticleUrls);
+    const total = urls.length;
+    let succeeded = 0;
+    let failed = 0;
+    const failures = [];
+
+    statusEl.textContent = `正在下载 0 / ${total}...`;
+
+    // Concurrent download with progress tracking
+    const tasks = urls.map(url =>
+        downloadOne(url, format, articleTitleMap.get(url) || '', formatPublishDate(articleTimeMap.get(url))).then(result => {
+            if (result.success) {
+                succeeded++;
+            } else {
+                failed++;
+                failures.push(result);
+            }
+            statusEl.textContent = `正在下载 ${succeeded + failed} / ${total}...`;
+        })
+    );
+
+    await Promise.allSettled(tasks);
+
+    // Final status
+    let statusMsg = `下载完成：成功 ${succeeded} 篇`;
+    if (failed > 0) {
+        statusMsg += `，失败 ${failed} 篇`;
+        const failDetail = failures.map(f => `「${f.filename}」${f.error}`).join('；');
+        showToast(`部分下载失败：${failDetail}`, 'warning');
+    } else {
+        showToast(`已成功下载 ${succeeded} 篇文章`, 'success');
+    }
+    statusEl.textContent = statusMsg;
+
+    resetBtn(btn);
+}
+
+/* ============================================================
+   Utility Functions
+   ============================================================ */
+
+/**
+ * Escape HTML special characters to prevent XSS.
+ * @param {string} str
+ * @returns {string}
+ */
+function escapeHtml(raw) {
+    if (raw === null || raw === undefined) return '';
+    const str = String(raw);
+    if (str === '') return '';
+    return str
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
+/* ============================================================
+   Favorites (常用公众号)
+   ============================================================ */
+
+/**
+ * Load favorites: merge gongzonghao.json (default config) + localStorage (user edits).
+ * localStorage takes precedence for same fakeid.
+ */
+async function loadFavorites() {
+    let merged = [];
+
+    // 1. Load from gongzonghao.json (default config file)
+    try {
+        const resp = await fetch('/gongzonghao.json');
+        if (resp.ok) {
+            const data = await resp.json();
+            if (Array.isArray(data)) {
+                merged = data.filter(f => f.fakeid && f.name);
+            }
+        }
+    } catch (_) { /* file not available, skip */ }
+
+    // 2. Load from localStorage (user's manual additions/removals)
+    try {
+        const raw = localStorage.getItem(FAVORITES_KEY);
+        if (raw) {
+            const local = JSON.parse(raw);
+            if (Array.isArray(local)) {
+                for (const f of local) {
+                    if (!f.fakeid || !f.name) continue;
+                    // localStorage overrides gongzonghao.json for same fakeid
+                    const idx = merged.findIndex(m => m.fakeid === f.fakeid);
+                    if (idx >= 0) {
+                        if (f._deleted) {
+                            merged.splice(idx, 1); // user removed this entry
+                        } else {
+                            merged[idx] = { fakeid: f.fakeid, name: f.name };
+                        }
+                    } else if (!f._deleted) {
+                        merged.push({ fakeid: f.fakeid, name: f.name });
+                    }
+                }
+            }
+        }
+    } catch (_) { /* ignore */ }
+
+    favorites = merged;
+}
+
+/** Save favorites to localStorage */
+function saveFavorites() {
+    try {
+        localStorage.setItem(FAVORITES_KEY, JSON.stringify(favorites));
+    } catch (_) { /* quota exceeded or unavailable, silently ignore */ }
+}
+
+/**
+ * Manually add a favorite from the input form.
+ */
+async function addFavorite() {
+    const nameInput = document.getElementById('favNameInput');
+    const fakeidInput = document.getElementById('favFakeidInput');
+    const name = nameInput.value.trim();
+    const fakeid = fakeidInput.value.trim();
+
+    if (!name || !fakeid) {
+        showToast('请同时填写名称和fakeid', 'warning');
+        return;
+    }
+
+    // Check for duplicates
+    if (favorites.some(f => f.fakeid === fakeid)) {
+        showToast('该公众号已在常用列表中', 'info');
+        return;
+    }
+
+    favorites.push({ fakeid, name });
+    saveFavorites();
+    renderFavorites();
+
+    // Also try to persist to gongzonghao.json via server
+    try {
+        await fetch('/gongzonghao.json', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ fakeid, name }),
+        });
+    } catch (_) { /* server may not support POST; localStorage suffices */ }
+
+    // Clear inputs
+    nameInput.value = '';
+    fakeidInput.value = '';
+    showToast(`已添加「${name}」到常用公众号`, 'success');
+}
+
+/** Toggle an account in/out of favorites */
+function toggleFavorite(fakeid, name) {
+    const idx = favorites.findIndex(f => f.fakeid === fakeid);
+    if (idx >= 0) {
+        favorites.splice(idx, 1);
+        // Mark as deleted in localStorage to override gongzonghao.json defaults
+        const raw = localStorage.getItem(FAVORITES_KEY);
+        let local = [];
+        try { local = JSON.parse(raw) || []; } catch (_) {}
+        local = local.filter(f => f.fakeid !== fakeid);
+        local.push({ fakeid, name, _deleted: true });
+        localStorage.setItem(FAVORITES_KEY, JSON.stringify(local));
+    } else {
+        favorites.push({ fakeid, name });
+    }
+    saveFavorites();
+    renderFavorites();
+    renderAccountList(); // refresh pin icons in search results
+}
+
+/** Render the favorites list below the search card */
+function renderFavorites() {
+    const card = document.getElementById('favoritesCard');
+    const container = document.getElementById('favoritesList');
+
+    if (favorites.length === 0) {
+        card.style.display = 'none';
+        return;
+    }
+
+    card.style.display = '';
+    container.innerHTML = favorites.map(f => `
+        <div class="list-item"
+             data-fakeid="${f.fakeid.replace(/"/g, '&quot;')}"
+             data-name="${f.name.replace(/"/g, '&quot;')}">
+            <div class="flex-between">
+                <div class="item-name" style="margin-bottom:0;">⭐ ${escapeHtml(f.name)}</div>
+                <button class="btn btn-sm pin-btn"
+                        data-fakeid="${f.fakeid.replace(/"/g, '&quot;')}"
+                        data-name="${f.name.replace(/"/g, '&quot;')}"
+                        title="取消收藏">✕</button>
+            </div>
+        </div>
+    `).join('');
+}
+
+/**
+ * Handle clicks on the favorites list — same as clicking a search result.
+ * Also handles pin button clicks inside favorites.
+ */
+function onFavoritesClick(e) {
+    // If clicking the remove (✕) button
+    const pinBtn = e.target.closest('.pin-btn');
+    if (pinBtn) {
+        e.stopPropagation();
+        toggleFavorite(pinBtn.dataset.fakeid, pinBtn.dataset.name);
+        return;
+    }
+    // Otherwise treat as account click
+    onAccountClick(e);
+}
+
+/**
+ * Handle clicks on the account list — intercept pin button clicks.
+ * This wraps the original onAccountClick with pin-button awareness.
+ */
+function onAccountListClick(e) {
+    const pinBtn = e.target.closest('.pin-btn');
+    if (pinBtn) {
+        e.stopPropagation();
+        toggleFavorite(pinBtn.dataset.fakeid, pinBtn.dataset.name);
+        return;
+    }
+    onAccountClick(e);
+}
+
+/* ============================================================
+   Initialization
+   ============================================================ */
+
+// On page load: load persisted data, wire events, auto-search
+document.addEventListener('DOMContentLoaded', async () => {
+    // Load saved favorites (from gongzonghao.json + localStorage)
+    await loadFavorites();
+    renderFavorites();
+
+    // Event delegation: account list clicks (including pin buttons)
+    document.getElementById('accountList').addEventListener('click', onAccountListClick);
+
+    // Event delegation: favorites list clicks
+    document.getElementById('favoritesList').addEventListener('click', onFavoritesClick);
+
+    // Event delegation: article checkbox changes
+    document.getElementById('articleList').addEventListener('change', onArticleCheck);
+
+    // Auto-search with default keyword
+    searchAccounts();
+});
+</script>
+
+</body>
+</html>
